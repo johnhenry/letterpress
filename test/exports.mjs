@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 
 // Regression tests for https://github.com/johnhenry/letterpress/issues/6:
 // the main barrel used to re-export `createFSRouter` from `fs-router.mjs`,
@@ -94,4 +97,21 @@ test("@johnhenry/letterpress/rewrite resolves createRewriter via self-reference"
 test("@johnhenry/letterpress (self-reference) does not carry createRewriter", async () => {
   const barrel = await import("@johnhenry/letterpress");
   assert.strictEqual("createRewriter" in barrel, false);
+});
+
+test("package.json `files` publishes the runtime files and not the dev ones", async () => {
+  const { stdout } = await promisify(execFile)(
+    "npm",
+    ["pack", "--dry-run", "--json"],
+    { cwd: fileURLToPath(new URL("..", import.meta.url)) }
+  );
+  const [packed] = Object.values(JSON.parse(stdout));
+  const files = packed.files.map((file) => file.path);
+  for (const name of ["index.mjs", "fs-router.mjs", "rewrite.mjs", "types.d.ts", "fs.d.ts", "rewrite.d.ts", "utility/dynamic-run.mjs", "utility/parse-http-text.mjs", "README.md", "API.md", "license"]) {
+    assert.ok(files.includes(name), `${name} should be published`);
+  }
+  assert.deepStrictEqual(
+    files.filter((file) => /^(\.github|test|demo|app)\/|logo\.jpeg|AGENTS\.md|tsconfig/.test(file)),
+    []
+  );
 });

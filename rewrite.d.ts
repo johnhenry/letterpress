@@ -9,6 +9,7 @@
 // rewrite.mjs's top-of-file comment and CHANGELOG.md.
 
 export type RewriteMatch = {
+  // A string matches that path and anything below it.
   path?: string | RegExp;
   method?: string;
 };

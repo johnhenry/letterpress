@@ -16,8 +16,23 @@ export type Route = (
 // route and return the same `Router` so calls can be chained.
 export type RouterEndpointResponder = {
   (template: TemplateStringsArray, ...substitutions: any[]): Router;
-  (handler: Route): Router;
+  (handler: RouterHandler): Router;
 };
+
+// The context a router passes to an endpoint's handler: the path params plus
+// the request's method and headers, along with any RouteInit-style extras.
+export type RouterContext = Record<string, any> & {
+  params: Record<string, string>;
+  method: string;
+  headers: Headers;
+};
+
+// A handler registered on an endpoint. Unlike Route, its context is always
+// present, so it can be destructured: `(request, { params }) => ...`.
+export type RouterHandler = (
+  request: Request,
+  context: RouterContext
+) => Response | Promise<Response>;
 
 // A handler mountable under a Router prefix: a plain (Request) => Response
 // function, or an object exposing one as `.fetch` (so a Router can mount
@@ -65,13 +80,13 @@ export type RouterInit = {
   cache?: CacheOptions;
 };
 
-// Middleware for Router
+/** @deprecated createRouter takes a RouterInit; it ignores a function. */
 export type RouterMiddleware =
   | RouterInit
   | ((request: Request) => RouterInit);
 
 // Function to create a Router
-export type CreateRouter = (init?: RouterMiddleware) => Router;
+export type CreateRouter = (init?: RouterInit) => Router;
 
 // Cache options
 export type CacheOptions = {

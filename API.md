@@ -3,8 +3,12 @@
 ## Table of Contents
 
 1. [createRouter](#createRouter)
-2. [createRoute](#createRoute)
-3. [Utility Functions](#utility-functions)
+2. [router.endpoint and matching rules](#routerendpoint-and-matching-rules)
+3. [router.mount](#routermount)
+4. [createRoute](#createRoute)
+5. [createFSRouter](#createfsrouter)
+6. [createRewriter](#createrewriter)
+7. [Utility Functions](#utility-functions)
 
 ## createRouter
 
@@ -30,6 +34,13 @@ function createRouter(init?: RouterInit): Router;
   };
   ```
 
+  `baseUrl` and `cache` are accepted by the types but currently ignored.
+  `defaultHandler` answers unmatched requests (by default `404 Not Found`);
+  `errorHandler` answers when a handler throws or rejects (by default
+  `500 Internal Server Error`). The `headers`, `status`, `statusText` and
+  `streaming` options of [createRoute](#createRoute) are also accepted and
+  apply to every template route.
+
 ### Returns
 
 Returns a `Router` instance, which is a function that can be used as a request handler and also has an `endpoint` method for defining routes.
@@ -40,7 +51,6 @@ Returns a `Router` instance, which is a function that can be used as a request h
 import { createRouter } from "@johnhenry/letterpress";
 
 const router = createRouter({
-  baseUrl: "https://api.example.com",
   errorHandler: (error, request) => {
     console.error("Error:", error);
     return new Response("An error occurred", { status: 500 });
@@ -48,8 +58,51 @@ const router = createRouter({
 });
 
 router.endpoint`GET /users/:id`(async (request, { params }) => {
-  // Handle the request
+  return new Response(params.id);
 });
+```
+
+## router.endpoint and matching rules
+
+`` router.endpoint`METHOD /path [Header matchers]` `` returns a function that
+takes either a response template or a handler
+`(request, context) => Response`, and returns the router. The context holds
+`params`, `method` and `headers` (the request's).
+
+- Routes are tried in the order they were registered; the first match wins.
+- The method must match exactly (`HEAD` does not match a `GET` route).
+- The path is compared with the URL's `pathname` as it is (not URL-decoded),
+  and a trailing slash is significant.
+- `:name` matches one path segment. A name is made of letters, digits and `_`,
+  so `:user-id` is the param `user` followed by the text `-id`. A param may be
+  called `method` or `headers`; read it from `context.params`.
+- Other text is literal, including `.` and `+`. Strings and numbers
+  substituted into the path (`` GET /users/${"admin"} ``) are always literal.
+- A `(...)` group and a `?` after a param are regular-expression syntax:
+  `/users/:id(/posts)?` matches `/users/1` and `/users/1/posts`, and
+  `/users/:id?` matches `/users/` and `/users/1` (but not `/users`). A
+  backslash escape (`\\(` as typed in the template) is kept. Params are read
+  from groups by position, so put a group only after the last param. A group
+  does not constrain a param, and `(?:...)` followed by a letter, digit or `_`
+  is read as a param name.
+
+Header matchers: `[Name]` (present), `[!Name]` (absent),
+`[Name: pattern *]` (`*` matches any run of characters), and `=`, `^=`, `$=`,
+`*=`, `~=` (regular expression; prefix `(?i)` to ignore case), `>`, `<`, `>=`,
+`<=`. A leading `!` negates any of them.
+
+## router.mount
+
+`router.mount(prefix, subHandler)` forwards every request whose path is
+`prefix` or starts with `prefix/` to `subHandler` (a function, or an object
+with a `.fetch` method, such as another router), with the prefix removed from
+the path and the query string kept. The sub-handler receives
+`{ mountPrefix }` as its second argument.
+
+```javascript
+const api = createRouter();
+api.endpoint`GET /users``[]`;
+router.mount("/api", api); // GET /api/users -> api's GET /users
 ```
 
 ## createRoute
@@ -95,6 +148,71 @@ Content-Type: application/json
 }
 `;
 ```
+
+A function substitution receives `(request, context)`. The context has
+`setHeader(name, value)`, `setStatus(status, statusText)`,
+`setStatusText(statusText)` and `response.headers`, plus whatever the caller
+passed (for a router route: `params`, `method` and the request's `headers`).
+A status line in the template takes precedence over `setStatus`.
+
+## createFSRouter
+
+Routes requests to files under a directory. Node only.
+
+```javascript
+import { createFSRouter } from "@johnhenry/letterpress/fs";
+
+const router = createFSRouter("./routes", defaultHandler); // defaultHandler is optional
+```
+
+For `GET /user/me` the router looks in `routes/user/me/` for `get.mjs`, then
+`index.html`, then `all.mjs`. A `.mjs` file's default export is called with
+`(request, { params })`. A directory named `#name` matches any segment and
+sets `params.name`. A directory with the exact name is tried first; `#`
+directories are tried when it has nothing to serve for the request.
+
+The router resolves to `null` when no directory matches the path, and calls
+`defaultHandler(request, { params })` (by default a 404) when a directory
+matches but has no file for the method. A file that fails to import, or a
+handler that throws, rejects the returned promise.
+
+`index.html` is evaluated as a template literal, not read as plain text (see
+the README's "Honest limitations"). It answers any method that has no `.mjs`
+file of its own, and each request writes a temporary module next to it, so
+that directory must be writable.
+
+## createRewriter
+
+Rewrites requests before they reach a handler and responses on the way out.
+
+```javascript
+import { createRewriter } from "@johnhenry/letterpress/rewrite";
+
+const rewriter = createRewriter([
+  {
+    match: { path: /^\/api\/v1\/(.*)/, method: "GET" }, // both optional
+    action: {
+      rewritePath: "/api/v2/$1",
+      setHeader: { "x-rewritten": "1" },
+      removeHeader: ["x-debug"],
+    },
+  },
+]);
+
+const handler = rewriter.middleware(async (request) => new Response("ok"));
+```
+
+- A string `match.path` matches that path and anything below it (`/api`
+  matches `/api/users`, not `/apiary`). A RegExp is tested against the path.
+- `rewritePath` replaces the whole path for a string match, and the matched
+  part (with `$1` references) for a RegExp.
+- `setHeader` and `removeHeader` apply to both the request and the response;
+  `setStatus` applies to the response only.
+- `rewriteRequest(request)` and `rewriteResponse(response, request)` apply the
+  rules directly.
+- `addRule(rule)`, `removeRule(index)` and `getRules()` manage them. `addRule`
+  turns a string such as `"/^\\/old/"` (wrapped in slashes and using regular
+  expression syntax other than `.`) into a RegExp; `"/api/"` stays a string.
 
 ## Utility Functions
 
@@ -144,7 +262,7 @@ text throws.
 ```javascript
 import { tagRequest } from "@johnhenry/letterpress";
 
-const request = await tagRequest`POST /users HTTP/1.1
+const request = await tagRequest()`POST /users HTTP/1.1
 Host: example.com
 Content-Type: application/x-www-form-urlencoded
 Content-Length: 49

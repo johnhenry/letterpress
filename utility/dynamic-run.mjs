@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { pathToFileURL } from "url";
 import { randomUUID } from "crypto";
 import theresWaldo from "theres-waldo";
 
@@ -11,7 +12,9 @@ export const dynamicRun = async (code, directory) => {
   try {
     await fs.writeFile(tempFilePath, code);
     written = true;
-    const importedModule = await import(tempFilePath);
+    // A file URL, not a raw path: "#" in a directory name (a `#param`
+    // route directory) would otherwise be read as a URL fragment.
+    const importedModule = await import(pathToFileURL(tempFilePath).href);
     // Best-effort cleanup: a failure to unlink here must not mask a
     // successful import, nor leave the caller without its result.
     await fs.unlink(tempFilePath).catch(() => {});

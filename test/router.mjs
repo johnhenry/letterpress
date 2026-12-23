@@ -292,3 +292,12 @@ test("Router - HeaderMatch", async () => {
   assert.equal(await response.json(), { received: { test: "data" } });
 });
 */
+
+test("Router - a path param named :method or :headers is not replaced by the request's", async () => {
+  const router = createRouter();
+  router.endpoint`GET /m/:method/:headers`((request, { params, method }) =>
+    new Response(`${params.method} ${params.headers} ${method}`)
+  );
+  const response = await router(new Request("http://example.com/m/card/x"));
+  assert.equal(await response.text(), "card x GET");
+});

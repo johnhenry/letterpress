@@ -101,7 +101,13 @@ serve({ port: 8080 }, router);
 import serve from "@johnhenry/leserve";
 import { createRouter, createRoute } from "@johnhenry/letterpress";
 
-const router = createRouter();
+// Custom error handling
+const errorHandler = (error, request) => {
+  console.error("Error:", error);
+  return new Response("An error occurred", { status: 500 });
+};
+
+const router = createRouter({ errorHandler });
 
 // JSON API endpoint
 router.endpoint`GET /api/data`(async (request) => {
@@ -122,17 +128,11 @@ Content-Type: text/plain
 This is a protected resource
 `;
 
-// Custom error handling
 router.endpoint`GET /error`(() => {
   throw new Error("Intentional error");
 });
 
-const errorHandler = (error, request) => {
-  console.error("Error:", error);
-  return new Response("An error occurred", { status: 500 });
-};
-
-serve({ port: 8080 }, router, { errorHandler });
+serve({ port: 8080 }, router);
 ```
 
 ## 📘 API Reference
@@ -198,7 +198,7 @@ deliberately different purpose, not two ways to do the same thing:
 |---|---|---|
 | Purpose | convenient, forgiving builder | strict raw-HTTP-text parser |
 | Request/status line | optional / defaulted | **required** -- throws without one |
-| Header value containing `": "` | truncated | parses correctly |
+| Header value containing `": "` | parses correctly | parses correctly |
 | Repeated header name (e.g. `Set-Cookie`) | both kept | both kept |
 | Interpolated value containing `\n`/`:` | re-tokenized as syntax | spliced in verbatim, never re-scanned |
 | Function-valued interpolation | not supported | not supported (use `createRoute` for that) |
@@ -208,7 +208,7 @@ Reach for `tagRequest`/`tagResponse` when a template literal needs to
 behave exactly like the HTTP text it looks like (tests, fixtures,
 hand-authored wire-format examples); reach for `createRequest`/
 `createResponse` for everyday convenience where partial specification is
-fine. See [api.md](./api.md) for the full examples of both.
+fine. See [API.md](./API.md) for the full examples of both.
 
 ### `createFSRouter`
 
@@ -270,11 +270,17 @@ rewriter.addRule({ match: { path: "/teapot" }, action: { setStatus: 418 } });
 
 ### `deconstruct`, `cook`
 
-Lower-level utility functions used to parse and process tagged HTTP template literals. See [api.md](./api.md) for details.
+Lower-level utility functions used to parse and process tagged HTTP template literals. See [API.md](./API.md) for details.
 
 > Note: `@johnhenry/letterpress` does not export a `serve` function. To actually run a server, pair it with [leserve](https://www.npmjs.com/package/@johnhenry/leserve) (or any server of your choice) as shown in the usage examples above.
 
 ## Honest limitations
+
+- **Path patterns are not a full pattern language.** Param names are limited to
+  letters, digits and `_`. Only `(...)` groups, a `?` after a param and
+  backslash escapes are treated as regular-expression syntax, and a group
+  placed before a param shifts the param values. See
+  [API.md](./API.md#routerendpoint-and-matching-rules).
 
 - **`createRoute` template substitutions are not HTML-escaped.** A
   substitution value is inserted via `.toString()` and spliced directly

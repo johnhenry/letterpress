@@ -200,3 +200,28 @@ describe("Rewrite", () => {
     assert.equal(postResult.headers.get("x-method"), "post");
   });
 });
+
+describe("Rewrite path strings", () => {
+  const status = (rewriter, path) =>
+    rewriter.rewriteResponse(
+      new Response("ok"),
+      new Request(`http://localhost${path}`)
+    ).status;
+
+  test("addRule keeps a path with surrounding slashes as a plain path", () => {
+    const rewriter = createRewriter();
+    rewriter.addRule({ match: { path: "/api/" }, action: { setStatus: 418 } });
+    assert.equal(rewriter.getRules()[0].match.path, "/api/");
+    assert.equal(status(rewriter, "/api/users"), 418);
+    assert.equal(status(rewriter, "/rapids"), 200);
+  });
+
+  test("a string path matches whole segments only", () => {
+    const rewriter = createRewriter([
+      { match: { path: "/api" }, action: { setStatus: 418 } },
+    ]);
+    assert.equal(status(rewriter, "/api"), 418);
+    assert.equal(status(rewriter, "/api/users"), 418);
+    assert.equal(status(rewriter, "/apiary"), 200);
+  });
+});

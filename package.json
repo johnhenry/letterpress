@@ -4,6 +4,13 @@
   "description": "A tagged-template-string HTTP routing library for defining and matching request handlers with plain JavaScript syntax.",
   "main": "index.mjs",
   "types": "types.d.ts",
+  "files": [
+    "/*.mjs",
+    "/*.d.ts",
+    "/utility/",
+    "/API.md",
+    "/CHANGELOG.md"
+  ],
   "exports": {
     ".": {
       "types": "./types.d.ts",
@@ -56,7 +63,7 @@
     "node": ">=26.0.0"
   },
   "devDependencies": {
-    "@johnhenry/leserve": "^0.0.0",
+    "@johnhenry/leserve": "^0.1.0",
     "typescript": "^7.0.0"
   },
   "dependencies": {

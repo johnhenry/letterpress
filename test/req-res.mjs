@@ -287,3 +287,43 @@ await test("createResponse function tests", async (t) => {
     assert.equal(await response.text(), "Hello, World!");
   });
 });
+
+await test("createRequest keeps an explicit Content-Type", async () => {
+  const json = await createRequest()`
+    POST /a HTTP/1.1
+    Content-Type: application/vnd.api+json
+
+    {"a":1}
+  `;
+  assert.equal(json.headers.get("Content-Type"), "application/vnd.api+json");
+
+  for (const body of [new Blob(["x"]), new Uint8Array([1]), new URLSearchParams({ a: "1" }), createReadableStream("x")]) {
+    const request = await createRequest()`
+      POST /a HTTP/1.1
+      Content-Type: application/x-custom
+
+      ${body}
+    `;
+    assert.equal(request.headers.get("Content-Type"), "application/x-custom");
+  }
+});
+
+await test("createRequest splits a header line at its first colon", async () => {
+  const request = await createRequest()`
+    GET /a HTTP/1.1
+    Authorization:Bearer t
+    X-Pair: a: b
+  `;
+  assert.equal(request.headers.get("Authorization"), "Bearer t");
+  assert.equal(request.headers.get("X-Pair"), "a: b");
+});
+
+await test("createRequest rejects a header line without a colon with a clear error", async () => {
+  await assert.rejects(
+    createRequest()`
+      GET /a HTTP/1.1
+      not a header
+    `,
+    { name: "TypeError", message: /header line/ }
+  );
+});
