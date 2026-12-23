@@ -16,6 +16,43 @@ export const HeaderMatch = ({
   return { type: "headerMatch", name, operator, value, negate };
 };
 
+// Key under which exec() also exposes the path params on their own, so that
+// params named `method` or `headers` survive the request's own method/headers.
+export const PATH_PARAMS = Symbol("letterpress.pathParams");
+
+// Turn a path pattern into regex source. Literal text is escaped; the regex
+// syntax that stays live is a `(...)` group (with its quantifier), a `?` after
+// a `:param`, and an explicit backslash escape.
+const pathToRegExpSource = (pattern) => {
+  let source = "";
+  let depth = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i];
+    if (char === "\\") {
+      source += char + (pattern[++i] ?? "");
+    } else if (char === "(") {
+      depth++;
+      source += char;
+    } else if (depth > 0) {
+      source += char;
+      if (char === ")" && --depth === 0) {
+        const quantifier = pattern
+          .slice(i + 1)
+          .match(/^(?:[?*+]|\{\d+(?:,\d*)?\})\??/);
+        if (quantifier) {
+          source += quantifier[0];
+          i += quantifier[0].length;
+        }
+      }
+    } else if (char === "?" && /:\w+$/.test(source)) {
+      source += char;
+    } else {
+      source += escapeRegExpLiteral(char);
+    }
+  }
+  return source;
+};
+
 export const HTTPExpression = (strings, ...expressions) => {
   let method,
     pathPattern = "",
@@ -32,6 +69,8 @@ export const HTTPExpression = (strings, ...expressions) => {
     }
     buffer = "";
   };
+  // Substituted strings and numbers, held aside so they are matched literally
+  const literals = [];
 
   for (let i = 0; i < strings.length; i++) {
     const str = strings[i];
@@ -60,13 +99,22 @@ export const HTTPExpression = (strings, ...expressions) => {
         pathPattern += `:${expr.name}`;
       } else if (expr && expr.type === "headerMatch") {
         headerMatchers.push(createHeaderMatcherFunction(expr));
+      } else if (
+        currentPart === "PATH" &&
+        (typeof expr === "string" || typeof expr === "number")
+      ) {
+        pathPattern += `\u0000${literals.push(String(expr)) - 1}\u0000`;
       }
     }
   }
 
   pathPattern = pathPattern.trim();
   const pathRegex = new RegExp(
-    "^" + pathPattern.replace(/:\w+/g, "([^/]+)") + "$"
+    "^" +
+      pathToRegExpSource(pathPattern)
+        .replace(/:\w+/g, "([^/]+)")
+        .replace(/\u0000(\d+)\u0000/g, (_, i) => escapeRegExpLiteral(literals[i])) +
+      "$"
   );
   const paramNames = (pathPattern.match(/:\w+/g) || []).map((p) => p.slice(1));
 
@@ -82,7 +130,8 @@ export const HTTPExpression = (strings, ...expressions) => {
       const params = Object.fromEntries(
         paramNames.map((name, i) => [name, match[i + 1]])
       );
-      return { ...params, method, headers: request.headers };
+      const result = { ...params, method, headers: request.headers };
+      return Object.defineProperty(result, PATH_PARAMS, { value: params });
     },
   };
 };

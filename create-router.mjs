@@ -1,5 +1,5 @@
 import { createRoute } from "./create-route.mjs";
-import { HTTPExpression } from "./utility/http-expression.mjs";
+import { HTTPExpression, PATH_PARAMS } from "./utility/http-expression.mjs";
 /** @type {CreateRouter} */
 export const createRouter = (initial = {}) => {
   const routes = [];
@@ -40,8 +40,8 @@ export const createRouter = (initial = {}) => {
       if (!match) {
         return null;
       }
-      const { method, headers, ...params } = match;
-      return { params, method, headers };
+      const { method, headers } = match;
+      return { params: match[PATH_PARAMS], method, headers };
     };
 
     return (values, ...substitutions) => {

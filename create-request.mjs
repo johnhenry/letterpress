@@ -45,8 +45,18 @@ export const createRequest = (options = {}) => {
         continue;
       }
       if (!isBody) {
-        const [key, value] = line.split(": ");
-        headers.append(key.trim(), value.trim());
+        const colonIndex = line.indexOf(":");
+        if (colonIndex === -1) {
+          throw new TypeError(
+            `createRequest: invalid header line, expected "Name: value": ${JSON.stringify(
+              line.trim()
+            )}`
+          );
+        }
+        headers.append(
+          line.slice(0, colonIndex).trim(),
+          line.slice(colonIndex + 1).trim()
+        );
       } else {
         body += line + "\n";
       }
@@ -64,30 +74,37 @@ export const createRequest = (options = {}) => {
     if (bodyValue !== null) {
       requestInit.body = bodyValue;
       if (bodyValue instanceof ReadableStream) {
-        headers.set("Content-Type", "application/octet-stream");
         requestInit.duplex = "half";
-      } else if (bodyValue instanceof Blob) {
-        headers.set(
-          "Content-Type",
-          bodyValue.type || "application/octet-stream"
-        );
-      } else if (bodyValue instanceof FormData) {
-        // FormData sets its own Content-Type
-      } else if (bodyValue instanceof URLSearchParams) {
-        headers.set("Content-Type", "application/x-www-form-urlencoded");
-      } else if (
-        bodyValue instanceof ArrayBuffer ||
-        bodyValue instanceof Uint8Array
-      ) {
-        headers.set("Content-Type", "application/octet-stream");
+      }
+      // A Content-Type written in the template always wins over the guess
+      if (!headers.has("Content-Type")) {
+        if (bodyValue instanceof ReadableStream) {
+          headers.set("Content-Type", "application/octet-stream");
+        } else if (bodyValue instanceof Blob) {
+          headers.set(
+            "Content-Type",
+            bodyValue.type || "application/octet-stream"
+          );
+        } else if (bodyValue instanceof FormData) {
+          // FormData sets its own Content-Type
+        } else if (bodyValue instanceof URLSearchParams) {
+          headers.set("Content-Type", "application/x-www-form-urlencoded");
+        } else if (
+          bodyValue instanceof ArrayBuffer ||
+          bodyValue instanceof Uint8Array
+        ) {
+          headers.set("Content-Type", "application/octet-stream");
+        }
       }
     } else if (body.trim()) {
       requestInit.body = body.trim();
-      try {
-        JSON.parse(body);
-        headers.set("Content-Type", "application/json");
-      } catch {
-        headers.set("Content-Type", "text/plain");
+      if (!headers.has("Content-Type")) {
+        try {
+          JSON.parse(body);
+          headers.set("Content-Type", "application/json");
+        } catch {
+          headers.set("Content-Type", "text/plain");
+        }
       }
     }
 

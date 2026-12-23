@@ -38,8 +38,11 @@ export const createRewriter = (initialRules = []) => {
       if (pattern instanceof RegExp) {
         return pattern.test(url.pathname);
       }
-      // String match — treat as prefix or exact
-      if (!url.pathname.startsWith(pattern)) return false;
+      // String match — exact, or a prefix ending on a segment boundary
+      const prefix = pattern.endsWith("/") ? pattern : `${pattern}/`;
+      if (url.pathname !== pattern && !url.pathname.startsWith(prefix)) {
+        return false;
+      }
     }
     return true;
   };
@@ -135,8 +138,9 @@ export const createRewriter = (initialRules = []) => {
   };
 
   const addRule = (rule) => {
-    // Convert path string to regex if it looks like one
-    if (rule.match?.path && typeof rule.match.path === "string" && rule.match.path.startsWith("/") && rule.match.path.endsWith("/")) {
+    // Convert path string to regex if it looks like one: wrapped in slashes
+    // and using regex syntax. A plain path such as "/api/" stays a string.
+    if (rule.match?.path && typeof rule.match.path === "string" && rule.match.path.startsWith("/") && rule.match.path.endsWith("/") && /[\\^$*+?()[\]{}|]/.test(rule.match.path.slice(1, -1))) {
       const inner = rule.match.path.slice(1, -1);
       try {
         rule.match.path = new RegExp(inner);

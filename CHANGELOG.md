@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 This project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0.0.
 
+## [Unreleased]
+
+### Changed
+
+- ⚠️ **Path patterns are now literal text.** `.`, `+`, `*`, `|` and other
+  regular-expression characters no longer act as regex syntax (`/file.json`
+  used to match `/fileXjson`). `(...)` groups, a `?` after a param and
+  backslash escapes still do. A pattern relying on, say, `.*` needs `(.*)`.
+- ⚠️ **A string `match.path` in `createRewriter` matches whole segments**:
+  `"/api"` no longer matches `/apiary`.
+- `createFSRouter` rejects when a route file fails to import or a handler
+  throws `ENOENT`/`ERR_MODULE_NOT_FOUND`, instead of answering 404.
+- Types: an endpoint handler's context is always present (so it can be
+  destructured), and `createRouter` no longer accepts a function, which it
+  ignored.
+- The published package contains only the library, README, API.md, CHANGELOG
+  and license (no tests, demos, `app/` or logo), so those subpaths are gone.
+- The `@johnhenry/leserve` development dependency is now `^0.1.0`.
+
+### Fixed
+
+- 🐛 Strings and numbers substituted into a path pattern were dropped
+  (`` GET /users/${"admin"} `` matched `/users/`). They are matched literally.
+- 🐛 A route param named `:method` or `:headers` was missing from
+  `context.params`.
+- 🐛 `createFSRouter`: a `#param` directory took precedence over a static
+  sibling, and an `index.html` under a `#param` directory failed to load.
+- 🐛 `createRequest` replaced an explicit `Content-Type`, crashed on a header
+  with no space after the colon, and truncated values containing `": "`.
+- 🐛 `addRule` turned a plain path such as `"/api/"` into a regular expression.
+- 📝 `API.md`: the bare `tagRequest` example, and missing sections for
+  matching rules, `mount`, `createFSRouter` and `createRewriter`. README: the
+  error handler example and links to `API.md`.
+- 🐛 `app/server.mjs` imported the unscoped `leserve` package.
+
 ## [0.2.2] - 2026-10-14
 
 ### Fixed

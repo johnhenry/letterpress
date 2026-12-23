@@ -81,3 +81,60 @@ test("fs-router - cleans up its temp module after serving an index.html route", 
     await fs.rm(tmpRoot, { recursive: true, force: true });
   }
 });
+
+const withRoutes = async (files, run) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "letterpress-fsrouter-"));
+  try {
+    for (const [name, content] of Object.entries(files)) {
+      const file = path.join(root, name);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, content);
+    }
+    const router = createFSRouter(root);
+    await run((pathname, method = "GET") =>
+      router(new Request(`http://localhost${pathname}`, { method }))
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+};
+
+const reply = (text) =>
+  `export default (request, { params }) => new Response(\`${text} \${params.id ?? ""}\`);`;
+
+test("fs-router - a static directory wins over a #param sibling", async () => {
+  await withRoutes(
+    {
+      "user/#id/get.mjs": reply("dyn"),
+      "user/#id/post.mjs": reply("dyn-post"),
+      "user/#id/settings/get.mjs": reply("dyn-settings"),
+      "user/me/get.mjs": reply("static"),
+    },
+    async (call) => {
+      assert.equal(await (await call("/user/me")).text(), "static ");
+      assert.equal(await (await call("/user/7")).text(), "dyn 7");
+      // Requests the static directory cannot serve still reach the #param one.
+      assert.equal(await (await call("/user/me", "POST")).text(), "dyn-post me");
+      assert.equal(await (await call("/user/me/settings")).text(), "dyn-settings me");
+      assert.equal((await call("/user/7", "DELETE")).status, 404);
+      assert.equal(await call("/nope/7"), null);
+    }
+  );
+});
+
+test("fs-router - a handler with a broken import rejects instead of returning 404", async () => {
+  await withRoutes(
+    { "broken/get.mjs": `import "./missing.mjs";\nexport default () => new Response("x");` },
+    async (call) => {
+      await assert.rejects(call("/broken"), { code: "ERR_MODULE_NOT_FOUND" });
+    }
+  );
+});
+
+test("fs-router - serves index.html under a #param directory", async () => {
+  await withRoutes({ "page/#id/index.html": "<p>page</p>" }, async (call) => {
+    const response = await call("/page/1");
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /<p>page<\/p>/);
+  });
+});

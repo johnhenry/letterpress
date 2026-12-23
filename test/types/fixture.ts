@@ -190,3 +190,11 @@ async function checkRewriterMiddleware() {
   return response instanceof Response;
 }
 void checkRewriterMiddleware;
+
+// An endpoint handler always receives a context, so it can be destructured.
+router.endpoint`GET /users/:id`((_request, { params }) => new Response(params.id));
+router.endpoint`GET /users/:id`((_request, context) => new Response(context.params.id));
+
+// createRouter ignores a function argument, so the types reject one.
+// @ts-expect-error
+createRouter((_request: Request) => ({}));

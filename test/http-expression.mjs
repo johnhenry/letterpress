@@ -660,3 +660,32 @@ test("HTTPExpression - Additional Tests", async (t) => {
     }
   );
 });
+
+test("path pattern - literal text is not treated as regex syntax", () => {
+  const get = (path) => new Request(`http://localhost${path}`);
+  assert.strictEqual(HTTPExpression`GET /file.json`.test(get("/file.json")), true);
+  assert.strictEqual(HTTPExpression`GET /file.json`.test(get("/fileXjson")), false);
+  assert.strictEqual(HTTPExpression`GET /a+b`.test(get("/a+b")), true);
+  assert.strictEqual(HTTPExpression`GET /a+b`.test(get("/aab")), false);
+  assert.strictEqual(HTTPExpression`GET /a|/b`.test(get("/b")), false);
+  assert.strictEqual(HTTPExpression`GET /file\\.json`.test(get("/file.json")), true);
+});
+
+test("path pattern - groups and an optional param still work", () => {
+  const get = (path) => new Request(`http://localhost${path}`);
+  assert.strictEqual(HTTPExpression`GET /user/:id?`.test(get("/user/")), true);
+  assert.strictEqual(HTTPExpression`GET /x(/y)?`.test(get("/x")), true);
+  assert.strictEqual(HTTPExpression`GET /(a|b)/c.d`.test(get("/b/c.d")), true);
+  assert.strictEqual(HTTPExpression`GET /(a|b)/c.d`.test(get("/b/cXd")), false);
+});
+
+test("path pattern - string and number substitutions are matched literally", () => {
+  const get = (path) => new Request(`http://localhost${path}`);
+  const expr = HTTPExpression`GET /users/${"admin"}`;
+  assert.strictEqual(expr.test(get("/users/admin")), true);
+  assert.strictEqual(expr.test(get("/users/")), false);
+  assert.strictEqual(HTTPExpression`GET /v/${2}/x`.test(get("/v/2/x")), true);
+  const literal = HTTPExpression`GET /t/${":name"}/:id`;
+  assert.deepStrictEqual(literal.exec(get("/t/:name/7"))?.id, "7");
+  assert.strictEqual(literal.test(get("/t/other/7")), false);
+});
