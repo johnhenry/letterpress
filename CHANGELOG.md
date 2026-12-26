@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 
 This project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0.0.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-26
 
 ### Changed
 
@@ -40,6 +40,18 @@ This project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matching rules, `mount`, `createFSRouter` and `createRewriter`. README: the
   error handler example and links to `API.md`.
 - 🐛 `app/server.mjs` imported the unscoped `leserve` package.
+
+### Upgrading
+
+- `^0.2.x` doesn't reach `0.3.0`; change the range.
+- Look through your path patterns for `.`, `+`, `*` and `|`. They now stand
+  for themselves; put a pattern that you mean as a regular expression in
+  parentheses, such as `(.*)`.
+- `createRewriter`: if `"/api"` was meant to match `/apiary` too, use a
+  regular expression.
+- `createFSRouter`: catch the error of a route file that fails to load. It is
+  no longer a 404.
+- Imports of `app/`, `demo/`, `test/` or the logo from the package fail.
 
 ## [0.2.2] - 2026-10-14
 
